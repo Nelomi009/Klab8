@@ -28,21 +28,13 @@ enum class MyCityScreen {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyCityAppBar(
-    currentScreen: MyCityScreen,
+    title: String,
     canNavigateBack: Boolean,
     navigateUp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     TopAppBar(
-        title = {
-            Text(
-                text = when (currentScreen) {
-                    MyCityScreen.Home -> "Мой Город (Кемерово)"
-                    MyCityScreen.PlaceList -> "Список мест"
-                    MyCityScreen.Detail -> "Подробности"
-                }
-            )
-        },
+        title = { Text(text = title) },
         colors = TopAppBarDefaults.mediumTopAppBarColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer
         ),
@@ -74,62 +66,144 @@ fun MyCityApp(
         backStackEntry?.destination?.route ?: MyCityScreen.Home.name
     )
 
+    val placesInCategory = MyCityDataProvider.allPlaces.filter { it.category == uiState.currentCategory }
+    val activePlace = uiState.selectedPlace?.takeIf { it.category == uiState.currentCategory }
+        ?: placesInCategory.firstOrNull()
+
+    val isExpanded = windowSize == WindowWidthSizeClass.Expanded
+    val isMedium = windowSize == WindowWidthSizeClass.Medium
+
+    val topBarTitle = when {
+        isExpanded -> "Мой Город (Кемерово) — ${getCategoryName(uiState.currentCategory)}"
+        isMedium -> when (currentScreen) {
+            MyCityScreen.Home -> "Мой Город (Кемерово)"
+            else -> getCategoryName(uiState.currentCategory)
+        }
+        else -> when (currentScreen) {
+            MyCityScreen.Home -> "Мой Город (Кемерово)"
+            MyCityScreen.PlaceList -> getCategoryName(uiState.currentCategory)
+            MyCityScreen.Detail -> uiState.selectedPlace?.name ?: "Подробности"
+        }
+    }
+
     Scaffold(
         topBar = {
             MyCityAppBar(
-                currentScreen = currentScreen,
-                canNavigateBack = navController.previousBackStackEntry != null,
+                title = topBarTitle,
+                canNavigateBack = !isExpanded && navController.previousBackStackEntry != null,
                 navigateUp = { navController.navigateUp() }
             )
         }
     ) { innerPadding ->
-        if (windowSize == WindowWidthSizeClass.Expanded) {
-            Row(modifier = Modifier.padding(innerPadding)) {
-                CategoryListScreen(
-                    categories = Category.values().toList(),
-                    onCategoryClick = { viewModel.updateCurrentCategory(it) },
-                    modifier = Modifier.weight(1f)
-                )
-                PlaceListScreen(
-                    places = MyCityDataProvider.allPlaces.filter { it.category == uiState.currentCategory },
-                    onPlaceClick = { /* Для простоты на планшете оставляем так */ },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-
-            NavHost(
-                navController = navController,
-                startDestination = MyCityScreen.Home.name,
-                modifier = Modifier.padding(innerPadding)
-            ) {
-                composable(route = MyCityScreen.Home.name) {
+        when (windowSize) {
+            WindowWidthSizeClass.Expanded -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                     CategoryListScreen(
-                        categories = Category.values().toList(),
-                        onCategoryClick = {
-                            viewModel.updateCurrentCategory(it)
-                            navController.navigate(MyCityScreen.PlaceList.name)
+                        categories = Category.entries,
+                        onCategoryClick = { category ->
+                            viewModel.updateCurrentCategory(category)
+                            val firstPlace = MyCityDataProvider.allPlaces.firstOrNull { it.category == category }
+                            if (firstPlace != null) {
+                                viewModel.updateSelectedPlace(firstPlace)
+                            }
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.weight(0.8f)
                     )
-                }
-                composable(route = MyCityScreen.PlaceList.name) {
                     PlaceListScreen(
-                        places = MyCityDataProvider.allPlaces.filter { it.category == uiState.currentCategory },
-                        onPlaceClick = {
-                            viewModel.updateSelectedPlace(it)
-                            navController.navigate(MyCityScreen.Detail.name)
-                        },
-                        modifier = Modifier.fillMaxSize()
+                        places = placesInCategory,
+                        onPlaceClick = { viewModel.updateSelectedPlace(it) },
+                        modifier = Modifier.weight(1f)
                     )
-                }
-                composable(route = MyCityScreen.Detail.name) {
-                    uiState.selectedPlace?.let { place ->
+                    if (activePlace != null) {
                         PlaceDetailScreen(
-                            place = place,
-                            onBackPressed = { navController.navigateUp() },
+                            place = activePlace,
+                            onBackPressed = {},
+                            isFullScreen = false,
+                            modifier = Modifier.weight(1.2f)
+                        )
+                    }
+                }
+            }
+
+            WindowWidthSizeClass.Medium -> {
+                NavHost(
+                    navController = navController,
+                    startDestination = MyCityScreen.Home.name,
+                    modifier = Modifier.padding(innerPadding)
+                ) {
+                    composable(route = MyCityScreen.Home.name) {
+                        CategoryListScreen(
+                            categories = Category.entries,
+                            onCategoryClick = { category ->
+                                viewModel.updateCurrentCategory(category)
+                                val firstPlace = MyCityDataProvider.allPlaces.firstOrNull { it.category == category }
+                                if (firstPlace != null) {
+                                    viewModel.updateSelectedPlace(firstPlace)
+                                }
+                                navController.navigate(MyCityScreen.PlaceList.name)
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
+                    }
+                    composable(route = MyCityScreen.PlaceList.name) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            PlaceListScreen(
+                                places = placesInCategory,
+                                onPlaceClick = { viewModel.updateSelectedPlace(it) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (activePlace != null) {
+                                PlaceDetailScreen(
+                                    place = activePlace,
+                                    onBackPressed = {},
+                                    isFullScreen = false,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                NavHost(
+                    navController = navController,
+                    startDestination = MyCityScreen.Home.name,
+                    modifier = Modifier.padding(innerPadding)
+                ) {
+                    composable(route = MyCityScreen.Home.name) {
+                        CategoryListScreen(
+                            categories = Category.entries,
+                            onCategoryClick = {
+                                viewModel.updateCurrentCategory(it)
+                                navController.navigate(MyCityScreen.PlaceList.name)
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    composable(route = MyCityScreen.PlaceList.name) {
+                        PlaceListScreen(
+                            places = placesInCategory,
+                            onPlaceClick = {
+                                viewModel.updateSelectedPlace(it)
+                                navController.navigate(MyCityScreen.Detail.name)
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    composable(route = MyCityScreen.Detail.name) {
+                        uiState.selectedPlace?.let { place ->
+                            PlaceDetailScreen(
+                                place = place,
+                                onBackPressed = { navController.navigateUp() },
+                                isFullScreen = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }

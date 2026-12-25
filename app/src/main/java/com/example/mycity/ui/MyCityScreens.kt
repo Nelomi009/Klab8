@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.mycity.model.Category
 import com.example.mycity.model.Place
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 fun getCategoryName(category: Category): String {
     return when (category) {
@@ -108,15 +110,19 @@ fun PlaceListScreen(
 fun PlaceDetailScreen(
     place: Place,
     onBackPressed: () -> Unit,
+    isFullScreen: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
-        onBackPressed()
+    if (isFullScreen) {
+        BackHandler {
+            onBackPressed()
+        }
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Image(
